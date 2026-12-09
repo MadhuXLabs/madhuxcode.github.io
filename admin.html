@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Panel — @kantrigaduuu</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="liquid-bg">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <nav class="navbar glass">
+    <a href="index.html" class="brand">← Public Wall</a>
+    <div class="nav-actions">
+      <button id="logout-btn" class="btn hidden">Logout</button>
+    </div>
+  </nav>
+
+  <main class="container">
+    <!-- Admin Login -->
+    <section id="login-card" class="glass form-card" style="max-width:420px; margin:60px auto;">
+      <span class="pill">Admin Access</span>
+      <h2 style="margin:10px 0 16px;">Sign In</h2>
+      <form id="login-form">
+        <input type="email" id="admin-email" class="field" placeholder="Admin Email" required />
+        <input type="password" id="admin-password" class="field" placeholder="Password" required />
+        <button type="submit" class="btn btn-primary" style="width:100%;">Login to Dashboard</button>
+      </form>
+    </section>
+
+    <!-- Admin Dashboard -->
+    <section id="admin-dashboard" class="hidden">
+      <div class="submit-grid" style="margin-top:0;">
+        <!-- Create Post -->
+        <div class="glass form-card">
+          <span class="pill">Publish Live</span>
+          <h3 style="margin-top:8px;">Create Post</h3>
+          <form id="admin-post-form">
+            <input type="text" id="ap-author" class="field" value="@kantrigaduuu" placeholder="Username (e.g. @kantrigaduuu)" required />
+            <input type="url" id="ap-avatar" class="field" placeholder="Profile Pic URL (optional)" />
+            <input type="url" id="ap-url" class="field" placeholder="Post URL (optional)" />
+            <textarea id="ap-content" class="field" rows="3" placeholder="Write post for public wall..." required></textarea>
+            <label class="check-row">
+              <input type="checkbox" id="ap-verified" checked />
+              <span>Verified Blue Tick Mark</span>
+            </label>
+            <button type="submit" class="btn btn-primary" style="width:100%;">Publish Post</button>
+          </form>
+        </div>
+
+        <!-- Add Profile -->
+        <div class="glass form-card">
+          <span class="pill">Publish Live</span>
+          <h3 style="margin-top:8px;">Add Profile</h3>
+          <form id="admin-profile-form">
+            <input type="text" id="apr-name" class="field" placeholder="Display Name" required />
+            <input type="text" id="apr-handle" class="field" placeholder="Username (e.g. @kantrigaduuu)" required />
+            <input type="url" id="apr-avatar" class="field" placeholder="Profile Pic URL (optional)" />
+            <textarea id="apr-bio" class="field" rows="3" placeholder="Profile bio..." required></textarea>
+            <label class="check-row">
+              <input type="checkbox" id="apr-verified" checked />
+              <span>Verified Blue Tick Mark</span>
+            </label>
+            <button type="submit" class="btn btn-primary" style="width:100%;">Add Profile</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Published Profiles -->
+      <div class="section-head">
+        <h2>Published Profiles</h2>
+      </div>
+      <div id="admin-profiles-list" class="grid-2"></div>
+
+      <!-- Published Posts -->
+      <div class="section-head">
+        <h2>Published Posts</h2>
+      </div>
+      <div id="admin-posts-list" class="grid-2"></div>
+    </section>
+  </main>
+
+  <footer class="footer glass">
+    <span>@madhupottii </span>
+    <span>Developer Contact: <a href="https://x.com/madhupottii" target="_blank" rel="noopener noreferrer">x.com/madhupottii</a></span>
+  </footer>
+
+  <script type="module">
+    import { db, auth } from "./firebase-config.js";
+    import {
+      signInWithEmailAndPassword, onAuthStateChanged, signOut
+    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+    import {
+      collection, addDoc, getDocs, doc, deleteDoc, query, orderBy, serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+    const loginCard = document.getElementById("login-card");
+    const dashboard = document.getElementById("admin-dashboard");
+    const logoutBtn = document.getElementById("logout-btn");
+
+    const blueTickSVG = `
+      <span class="verified-badge" title="Verified">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+          <path d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34zm-11.71 4.2L6.8 12.46l1.41-1.42 2.33 2.33 5.25-5.25 1.42 1.41-6.67 6.67z"/>
+        </svg>
+      </span>
+    `;
+
+    function getAvatar(url, label) {
+      if (url && url.trim()) return url.trim();
+      const clean = (label || "X").replace("@", "");
+      return `https://ui-avatars.com/api/?name=${encodeURIComponent(clean)}&background=1e293b&color=38bdf8&size=128`;
+    }
+
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        loginCard.classList.add("hidden");
+        dashboard.classList.remove("hidden");
+        logoutBtn.classList.remove("hidden");
+        refreshDashboard();
+      } else {
+        loginCard.classList.remove("hidden");
+        dashboard.classList.add("hidden");
+        logoutBtn.classList.add("hidden");
+      }
+    });
+
+    document.getElementById("login-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await signInWithEmailAndPassword(
+          auth,
+          document.getElementById("admin-email").value,
+          document.getElementById("admin-password").value
+        );
+      } catch (err) {
+        alert("Login error: " + err.message);
+      }
+    });
+
+    logoutBtn.addEventListener("click", () => signOut(auth));
+
+    // Create Post
+    document.getElementById("admin-post-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await addDoc(collection(db, "posts"), {
+        author: document.getElementById("ap-author").value.trim(),
+        avatarUrl: document.getElementById("ap-avatar").value.trim(),
+        url: document.getElementById("ap-url").value.trim(),
+        content: document.getElementById("ap-content").value.trim(),
+        verified: document.getElementById("ap-verified").checked,
+        createdAt: serverTimestamp()
+      });
+      document.getElementById("ap-url").value = "";
+      document.getElementById("ap-content").value = "";
+      alert("Post published!");
+      refreshDashboard();
+    });
+
+    // Add Profile
+    document.getElementById("admin-profile-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await addDoc(collection(db, "profiles"), {
+        name: document.getElementById("apr-name").value.trim(),
+        handle: document.getElementById("apr-handle").value.trim(),
+        avatarUrl: document.getElementById("apr-avatar").value.trim(),
+        bio: document.getElementById("apr-bio").value.trim(),
+        verified: document.getElementById("apr-verified").checked,
+        createdAt: serverTimestamp()
+      });
+      e.target.reset();
+      alert("Profile added!");
+      refreshDashboard();
+    });
+
+    async function refreshDashboard() {
+      const pSnap = await getDocs(query(collection(db, "profiles"), orderBy("createdAt", "desc")));
+      document.getElementById("admin-profiles-list").innerHTML = pSnap.docs.map(d => {
+        const p = d.data();
+        const pic = getAvatar(p.avatarUrl, p.handle || p.name);
+        return `
+          <div class="glass card-box">
+            <div>
+              <div class="profile-top">
+                <img src="${pic}" class="avatar avatar-sm" alt="${p.name}" />
+                <div>
+                  <div class="name-row">${p.name} ${p.verified ? blueTickSVG : ""}</div>
+                  <span class="handle">${p.handle}</span>
+                </div>
+              </div>
+              <p class="bio-text" style="margin-top:12px;">${p.bio}</p>
+            </div>
+            <button class="btn btn-reject" style="align-self:flex-start;" onclick="deleteDocItem('profiles','${d.id}')">Remove Profile</button>
+          </div>
+        `;
+      }).join("");
+
+      const tSnap = await getDocs(query(collection(db, "posts"), orderBy("createdAt", "desc")));
+      document.getElementById("admin-posts-list").innerHTML = tSnap.docs.map(d => {
+        const post = d.data();
+        const pic = getAvatar(post.avatarUrl, post.author);
+        return `
+          <div class="glass card-box">
+            <div>
+              <div class="profile-top">
+                <img src="${pic}" class="avatar avatar-sm" alt="${post.author}" />
+                <div>
+                  <div class="name-row">
+                    <span class="handle">${post.author}</span>
+                    ${post.verified ? blueTickSVG : ""}
+                  </div>
+                </div>
+              </div>
+              <p class="post-body" style="margin-top:12px;">${post.content}</p>
+            </div>
+            <button class="btn btn-reject" style="align-self:flex-start;" onclick="deleteDocItem('posts','${d.id}')">Remove Post</button>
+          </div>
+        `;
+      }).join("");
+    }
+
+    window.deleteDocItem = async (colName, id) => {
+      if (!confirm("Remove permanently?")) return;
+      await deleteDoc(doc(db, colName, id));
+      refreshDashboard();
+    };
+  </script>
+</body>
+</html>
